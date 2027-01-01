@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mathlow — Equation Tone Generator &amp; Step Sequencer</title>
+  <meta name="description" content="Mathlow turns math equations into sound. Add equations to a 16-step sequencer and watch math become music.">
+  <meta name="theme-color" content="#070c19">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1429'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='40' font-weight='700' text-anchor='middle' fill='%23ffc82e'%3E%E2%88%91%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="./assets/fonts/SpaceGrotesk-normal-400-3.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/STIXTwoText-italic-400-1.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./css/fonts.css">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body data-view="studio">
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">∑</div>
+      <div class="brand-text">
+        <h1>Mathlow</h1>
+        <p>Equation tone generator &amp; step sequencer <span class="dot">·</span> Concept by Frank (Houck V. Franklin)</p>
+      </div>
+    </div>
+    <div class="master">
+      <span id="engineState" class="pill off" role="status">Audio off</span>
+      <button id="muteBtn" class="btn ghost" type="button" aria-pressed="false" title="Mute the output">Mute</button>
+      <label class="master-gain" for="masterGain">
+        <span class="lbl">Master</span>
+        <input id="masterGain" type="range" min="0" max="100" value="70" step="1">
+        <output id="masterOut" for="masterGain">70</output>
+      </label>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Library + auto formula maker -->
+    <section class="panel library" aria-labelledby="libTitle">
+      <div class="panel-head">
+        <div>
+          <p class="kicker">Equation library</p>
+          <h2 id="libTitle">Pick a sound. See the math.</h2>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <label class="lbl" for="searchInput">Search</label>
+        <div class="search-row">
+          <input id="searchInput" type="search" placeholder="Search sounds, groups, prompts" autocomplete="off" spellcheck="false" enterkeyhint="search">
+          <button id="searchBtn" class="btn sm" type="button">Find</button>
+        </div>
+        <p id="searchNote" class="lib-hint" aria-live="polite">Search works offline on the built-in library.</p>
+      </div>
+
+      <div class="maker" aria-labelledby="makerTitle">
+        <p class="kicker" id="makerTitle">Auto formula maker</p>
+        <div class="maker-row">
+          <label class="field" for="groupSel">
+            <span class="lbl">Sound group</span>
+            <select id="groupSel"></select>
+          </label>
+          <label class="field grow" for="promptInput">
+            <span class="lbl">Details</span>
+            <input id="promptInput" type="text" placeholder="e.g. deep long 808" autocomplete="off" spellcheck="false" enterkeyhint="go">
+          </label>
+        </div>
+        <div class="maker-row">
+          <button id="genBtn" class="btn yellow" type="button">Make &amp; play a new formula</button>
+          <button id="genSaveBtn" class="btn" type="button" title="Save the current generated formula to the library">Save formula</button>
+          <button id="genReuseBtn" class="btn ghost" type="button" title="Play the saved formula again instead of a new one">Reuse saved</button>
+        </div>
+        <p class="lib-hint" id="genNote" aria-live="polite">No formula made yet. Pick a group, add details and press Make.</p>
+        <div id="genPreview" class="gen-preview" hidden>
+          <div class="eq-top">
+            <h3 class="eq-name" id="genName">—</h3>
+            <span class="hz mono" id="genHz">—</span>
+          </div>
+          <div class="math math-sm" id="genMath"></div>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Equation level">
+        <button class="tab" role="tab" type="button" data-level="simple" aria-selected="true">Simple</button>
+        <button class="tab" role="tab" type="button" data-level="medium" aria-selected="false">Medium</button>
+        <button class="tab" role="tab" type="button" data-level="hard" aria-selected="false">Hard</button>
+        <button class="tab" role="tab" type="button" data-level="mine" aria-selected="false">Made</button>
+      </div>
+      <p class="lib-hint" id="libHint">Click <b>Add</b> or drag a card onto the grid. Click <b>Hear</b> to audition it.</p>
+      <div class="eq-list" id="eqList" role="list"></div>
+    </section>
+
+    <!-- Studio -->
+    <section class="studio">
+      <!-- Live equation view -->
+      <section class="panel live" aria-labelledby="liveTitle">
+        <div class="live-head">
+          <span class="live-kicker" id="liveKicker">Preview</span>
+          <div class="chips" id="liveChips"></div>
+        </div>
+        <div class="live-math math" id="liveMath" aria-live="polite"></div>
+        <div class="live-meta">
+          <div class="live-copy">
+            <h2 id="liveTitle" class="live-name">—</h2>
+            <p class="live-desc" id="liveDesc">Press Play to start the engine. No sound plays until you click.</p>
+          </div>
+          <div class="live-badges" id="liveBadges"></div>
+        </div>
+
+        <details class="tone-box" id="toneBox" open>
+          <summary>Tone controls for the selected sound</summary>
+          <div class="tone-grid" id="toneGrid">
+            <label class="tone-ctl" for="toneWave">
+              <span class="lbl">Waveform <output id="toneWaveOut">—</output></span>
+              <select id="toneWave" disabled>
+                <option value="sine">Sine</option>
+                <option value="tri">Triangle</option>
+                <option value="saw">Saw</option>
+                <option value="square">Square</option>
+              </select>
+            </label>
+            <label class="tone-ctl" for="toneAttack"><span class="lbl">Attack <output id="toneAttackOut">4 ms</output></span>
+              <input id="toneAttack" type="range" min="0" max="2000" step="1" value="4"></label>
+            <label class="tone-ctl" for="toneDecay"><span class="lbl">Decay <output id="toneDecayOut">0 ms</output></span>
+              <input id="toneDecay" type="range" min="0" max="3000" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneSustain"><span class="lbl">Sustain <output id="toneSustainOut">100%</output></span>
+              <input id="toneSustain" type="range" min="0" max="100" step="1" value="100"></label>
+            <label class="tone-ctl" for="toneRelease"><span class="lbl">Release <output id="toneReleaseOut">40 ms</output></span>
+              <input id="toneRelease" type="range" min="5" max="2000" step="1" value="40"></label>
+            <label class="tone-ctl" for="tonePitch"><span class="lbl">Pitch <output id="tonePitchOut">0 st</output></span>
+              <input id="tonePitch" type="range" min="-24" max="24" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneGlide"><span class="lbl">Glide <output id="toneGlideOut">0 ms</output></span>
+              <input id="toneGlide" type="range" min="0" max="1000" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneCutoff"><span class="lbl">Filter cutoff <output id="toneCutoffOut">20 kHz</output></span>
+              <input id="toneCutoff" type="range" min="40" max="20000" step="10" value="20000"></label>
+            <label class="tone-ctl" for="toneRes"><span class="lbl">Resonance <output id="toneResOut">0.7</output></span>
+              <input id="toneRes" type="range" min="0.3" max="16" step="0.1" value="0.7"></label>
+            <label class="tone-ctl" for="toneDrive"><span class="lbl">Drive <output id="toneDriveOut">0%</output></span>
+              <input id="toneDrive" type="range" min="0" max="100" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneDelay"><span class="lbl">Delay <output id="toneDelayOut">0%</output></span>
+              <input id="toneDelay" type="range" min="0" max="80" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneReverb"><span class="lbl">Reverb <output id="toneReverbOut">0%</output></span>
+              <input id="toneReverb" type="range" min="0" max="80" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneLength"><span class="lbl">Length <output id="toneLengthOut">1.75 steps</output></span>
+              <input id="toneLength" type="range" min="10" max="400" step="5" value="175"></label>
+            <label class="tone-ctl" for="tonePan"><span class="lbl">Stereo pan <output id="tonePanOut">C</output></span>
+              <input id="tonePan" type="range" min="-100" max="100" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneWidth"><span class="lbl">Stereo width <output id="toneWidthOut">0%</output></span>
+              <input id="toneWidth" type="range" min="0" max="100" step="1" value="0"></label>
+            <label class="tone-ctl" for="toneVel"><span class="lbl">Velocity <output id="toneVelOut">80%</output></span>
+              <input id="toneVel" type="range" min="0" max="100" step="1" value="80"></label>
+          </div>
+          <p class="lib-hint">Changes apply to the selected sound. The waveform control works on made formulas.</p>
+        </details>
+
+        <div class="scope-wrap">
+          <canvas id="scope" aria-label="Live output waveform"></canvas>
+          <div class="scope-tags" aria-hidden="true"><span>Output waveform</span><span>Safe ceiling −6 dBFS</span></div>
+        </div>
+      </section>
+
+      <!-- Transport -->
+      <section class="panel transport" aria-label="Transport">
+        <button id="playBtn" class="play-btn" type="button" aria-pressed="false"><span class="ico">▶</span><span class="txt">Play</span></button>
+        <button id="tapBtn" class="btn tap" type="button">Tap tempo</button>
+        <div class="ctl">
+          <label class="ctl-top" for="bpmRange"><span class="lbl">Tempo</span><output id="bpmOut" for="bpmRange">120 BPM</output></label>
+          <input id="bpmRange" type="range" min="60" max="200" value="120" step="1">
+        </div>
+        <div class="ctl">
+          <label class="ctl-top" for="swingRange"><span class="lbl">Swing</span><output id="swingOut" for="swingRange">0%</output></label>
+          <input id="swingRange" type="range" min="0" max="100" value="0" step="1">
+        </div>
+        <div class="transport-info">
+          <div><span class="lbl">Step</span><span id="stepOut" class="mono">– / 16</span></div>
+          <div><span class="lbl">Length</span><span id="lenOut" class="mono">1 bar</span></div>
+          <div><span class="lbl">Chain</span><span id="chainOut" class="mono">Off</span></div>
+        </div>
+      </section>
+
+      <!-- Sequencer -->
+      <section class="panel seq" aria-labelledby="seqTitle">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">16-step sequencer</p>
+            <h2 id="seqTitle">Equation grid</h2>
+          </div>
+          <div class="seq-tools">
+            <button id="clearBtn" class="btn ghost sm" type="button">Clear steps</button>
+            <button id="starterBtn" class="btn ghost sm" type="button">Load starter groove</button>
+          </div>
+        </div>
+        <div class="step-pager" id="stepPager">
+          <button id="pagePrev" class="btn ghost sm" type="button">◀ Steps 1–8</button>
+          <span id="pageLabel" class="lbl">Steps 1–8</span>
+          <button id="pageNext" class="btn ghost sm" type="button">Steps 9–16 ▶</button>
+        </div>
+        <div class="grid-scroll" id="gridScroll">
+          <div class="grid" id="grid" aria-label="Step grid"></div>
+        </div>
+        <div class="empty" id="seqEmpty" hidden>
+          <p><b>No equations on the grid yet.</b></p>
+          <p>Add one from the library. Each row becomes one equation. Each column is one 16th-note step.</p>
+        </div>
+
+        <div class="step-edit" id="stepEdit">
+          <div class="step-edit-head">
+            <span class="kicker">Step edit</span>
+            <span class="lbl" id="stepEditLabel">Tap a step to edit it</span>
+          </div>
+          <div class="step-edit-grid">
+            <label class="tone-ctl" for="stepVel"><span class="lbl">Step velocity <output id="stepVelOut">100%</output></span>
+              <input id="stepVel" type="range" min="0" max="100" step="1" value="100" disabled></label>
+            <label class="tone-ctl" for="stepPitch"><span class="lbl">Step pitch <output id="stepPitchOut">0 st</output></span>
+              <input id="stepPitch" type="range" min="-24" max="24" step="1" value="0" disabled></label>
+            <div class="step-accent-wrap">
+              <span class="lbl">Accent</span>
+              <button id="stepAccent" class="btn ghost" type="button" aria-pressed="false" disabled>Accent off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="legend" aria-hidden="true">
+          <span><i class="lg on"></i> step on</span>
+          <span><i class="lg off"></i> step off</span>
+          <span><i class="lg cur"></i> playhead</span>
+          <span class="lg-note">Steps loop 1 → 16. Odd steps are delayed by the Swing control.</span>
+        </div>
+      </section>
+
+      <!-- Pattern chaining + keys -->
+      <section class="panel chain" aria-labelledby="chainTitle">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Chain · keys · MIDI</p>
+            <h2 id="chainTitle">Play it live</h2>
+          </div>
+        </div>
+        <div class="files-row">
+          <label class="field grow" for="chainSel">
+            <span class="lbl">Add saved pattern to chain</span>
+            <select id="chainSel"></select>
+          </label>
+          <button id="chainAddBtn" class="btn" type="button">Add to chain</button>
+          <button id="chainClearBtn" class="btn ghost" type="button">Clear chain</button>
+        </div>
+        <p class="files-note" id="chainList">Chain is empty. The grid loops on its own.</p>
+        <div class="files-row keys-row">
+          <button id="keysArmBtn" class="btn ghost" type="button" aria-pressed="false">Keys write steps: off</button>
+          <button id="midiBtn" class="btn ghost" type="button">Connect MIDI</button>
+          <span class="files-note" id="midiNote">Computer keys: A W S E D F T G Y H U J K. MIDI: not connected.</span>
+        </div>
+      </section>
+
+      <!-- Phone recorder view -->
+      <section class="panel recorder" id="recorderPanel" aria-labelledby="recTitle">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Recorder</p>
+            <h2 id="recTitle">Record your loop</h2>
+          </div>
+        </div>
+        <p class="files-note">Records what the engine plays. Start Play first, then Record. Works in Chrome on Android.</p>
+        <div class="rec-row">
+          <button id="recBtn" class="play-btn rec" type="button" aria-pressed="false"><span class="ico">●</span><span class="txt">Record</span></button>
+          <button id="recDownload" class="btn yellow" type="button" disabled>Download take</button>
+          <span class="files-note" id="recNote">No take yet.</span>
+        </div>
+        <audio id="recAudio" controls hidden></audio>
+      </section>
+
+      <!-- Save / share / export -->
+      <section class="panel files" aria-labelledby="filesTitle">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Save · share · export</p>
+            <h2 id="filesTitle">Keep your pattern</h2>
+          </div>
+        </div>
+        <div class="files-row">
+          <label class="field grow" for="patName">
+            <span class="lbl">Pattern name</span>
+            <input id="patName" type="text" maxlength="40" value="Starter groove" autocomplete="off" spellcheck="false">
+          </label>
+          <button id="saveBtn" class="btn yellow" type="button">Save to this browser</button>
+          <button id="cloudSaveBtn" class="btn" type="button">Save to cloud</button>
+        </div>
+        <div class="files-row">
+          <label class="field grow" for="savedSel">
+            <span class="lbl">Saved patterns</span>
+            <select id="savedSel"></select>
+          </label>
+          <button id="loadBtn" class="btn" type="button">Load</button>
+          <button id="deleteBtn" class="btn ghost" type="button">Delete</button>
+        </div>
+        <div class="files-row">
+          <button id="exportBtn" class="btn" type="button">Export WAV loop (2 bars)</button>
+          <button id="packBtn" class="btn" type="button">Export preset pack (VST)</button>
+          <button id="linkBtn" class="btn" type="button">Copy share link</button>
+          <span class="files-note" id="filesNote">Audio starts only when you press Play or Hear.</span>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <nav class="mobile-nav" aria-label="Views">
+    <button type="button" class="mobile-tab active" data-view="studio">Studio</button>
+    <button type="button" class="mobile-tab" data-view="recorder">Recorder</button>
+  </nav>
+
+  <footer class="foot">
+    <p>Mathlow · Concept by Frank (Houck V. Franklin). Built for Smoke Mix Lab. Every sound is computed sample by sample from its equation in an audio worklet.</p>
+    <p>Safety chain: octave shift → 20 Hz high-pass → 8 kHz low-pass clamp → soft limiter at −6 dBFS → master gain → mute.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
